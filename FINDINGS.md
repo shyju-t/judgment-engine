@@ -2,7 +2,7 @@
 
 ## Abstract
 
-We investigate whether classification *knowledge* (what defines each class) can be cleanly separated from classification *reasoning* (how to make decisions given evidence) in a tiny neural architecture. We propose the **Universal Judgment Engine**, a 0.43M-parameter model that receives pre-computed codebook entries representing domain knowledge and learns a domain-agnostic judgment process. Through iterative improvements -- from binary to calibrated int8 quantization, entry-type awareness, DRIFT-inspired query-conditioned projection, encoder upgrades, and a trainable embedding adapter -- the engine achieves **0.441 average zero-shot accuracy** across 6 held-out classification domains, reaching **0.732 on financial sentiment** (exceeding DeBERTa-v3-base by 14%) and **0.612 on 8-class news categorization** with the adapter. Our exploration of encoder adaptation reveals a fundamental trade-off between structural classification and sentiment analysis in global embedding transformations.
+We investigate whether classification *knowledge* (what defines each class) can be cleanly separated from classification *reasoning* (how to make decisions given evidence) in a tiny neural architecture. We propose the **Universal Judgment Engine**, a 0.43M-parameter model that receives pre-computed codebook entries representing domain knowledge and learns a domain-agnostic judgment process. Through iterative improvements -- from binary to calibrated int8 quantization, entry-type awareness, DRIFT-inspired query-conditioned projection, encoder upgrades, a trainable embedding adapter, retrieval tuning (K=64), and training domain diversification -- the engine achieves **0.467 best average zero-shot accuracy** across 6 held-out classification domains (v6), reaching **0.732 on financial sentiment** (exceeding DeBERTa-v3-base by 14%) and **0.612 on 8-class news categorization** with the adapter. In v7, adding a product categorization training domain tripled search query classification from 16.4% to 50.9% with negligible held-out regression, demonstrating that the engine generalizes within task families but needs exposure to each task family during training. Our exploration of encoder adaptation reveals a fundamental trade-off between structural classification and sentiment analysis in global embedding transformations.
 
 ---
 
@@ -95,7 +95,7 @@ Retrieval still uses pre-computed int8 fingerprints for speed. The adapter trans
 
 ### 2.6 Training: Episodic Meta-Learning
 
-Training uses episodic meta-learning across 22 diverse classification domains:
+Training uses episodic meta-learning across 23 diverse classification domains:
 - Each episode samples one domain, builds a codebook, and classifies a query batch
 - Codebook mode is curriculum-scheduled (full -> described -> bare)
 - Composite loss: cross-entropy + confidence penalty + margin loss
@@ -239,7 +239,7 @@ BARE mode forces the engine to make decisions with minimal information, which ac
 ## 7. Training Details
 
 - **Encoder**: `all-MiniLM-L6-v2` (22M, 384-dim) or `paraphrase-MiniLM-L3-v2` (15M, 384-dim)
-- **Training domains**: 22 HuggingFace datasets (~107K samples)
+- **Training domains**: 23 HuggingFace datasets (~112K samples)
 - **Eval domains**: 6 held-out datasets (~27K samples)
 - **Training speed**: ~60-87 episodes/second on Apple M-series CPU
 - **Training time**: ~6-8 minutes for 30K episodes (with codebook caching)
@@ -247,6 +247,20 @@ BARE mode forces the engine to make decisions with minimal information, which ac
 - **Curriculum**: Easy (full codebooks) -> Hard (bare labels) -> Random mix
 - **Quantization**: Calibrated per-dimension int8 (32-text calibration set)
 - **Best checkpoint**: Episode 24K-28K for v3 (later convergence vs 6K-10K for v2)
+
+## 8. Later Results: v6 and v7
+
+### 8.1 v6: Retrieval Tuning (K=64)
+
+Increasing top-K retrieval from 16 to 64 for both training and evaluation achieved our best held-out eval average of **0.467** (+5.9% over v3 baseline). With K=64, every class is always represented in the retrieved entries, particularly benefiting multi-class domains (news_category +24%, cola_grammar +30%).
+
+Benchmark comparison against published zero-shot baselines (BTZSC, ICLR 2026) showed the engine beats all LLMs up to 3.8B on FinancialPhraseBank (F1=0.424 vs gemma-3-1b-it 0.25, Llama-3.2-3B 0.28, Phi-4-mini 0.23) while being 18x-250x smaller.
+
+### 8.2 v7: Training Domain Diversity
+
+Adding `ecommerce_products` (32-class product categorization, 5K samples) as the 23rd training domain tripled search query classification accuracy from 16.4% to **50.9%** on a 55-query, 10-category demo, with negligible regression on held-out eval domains (-0.6%).
+
+**Key finding**: The engine generalizes within task families (sentiment→sentiment, topic→topic) but requires exposure to each distinct task family during training. It had learned "classify by what text *says*" (sentiment, topic) but not "classify by what text *refers to*" (products). One domain was sufficient to unlock an entire new task family.
 
 ## Appendix: Reproducibility
 
@@ -256,7 +270,9 @@ All code is in this repository:
 - `src/retriever/hamming_retriever.py` -- Fast L1/Hamming distance retrieval
 - `src/judgment/engine.py` -- Judgment engine v3 with QueryProjector + EmbeddingAdapter
 - `src/training/` -- Episodic training pipeline with adapter support
-- `train.py` -- Main training script (`--adapter` flag enables embedding adapter)
+- `train.py` -- Main training script (`--adapter-type`, `--top-k`, `--eval-top-k` flags)
+- `eval_v6.py` -- Full evaluation on all held-out samples + benchmark comparison
+- `demo_search_queries.py` -- Search query classification demo (10 categories, 55 queries)
 - `reencode_int8.py` -- Re-encode domains (stores both int8 and float16 embeddings)
 - `run_ablation.py` -- Ablation study
 - `run_progressive.py` -- Progressive codebook evaluation
