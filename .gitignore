@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+.venv/
+env/
+venv/
+
+# Data (regenerate with collect_datasets.py)
+data/
+
+# Model checkpoints (keep best only)
+models/judgment_engine_ep*.pt
+models/judgment_engine_final.pt
+models/training_history.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Cursor
+.cursor/
